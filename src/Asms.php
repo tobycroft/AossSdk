@@ -31,12 +31,25 @@ class Asms extends Aoss
     public function sms_send($phone, $quhao, $text, $ip): AsmsCompleteRet
     {
         $ts = time();
-        $sign = md5($this->name . $ts);
+        $phone = trim((string)$phone);
+        $text = trim((string)$text);
+        $quhao = trim((string)$quhao);
+        if ($quhao === '') {
+            $quhao = '86';
+        }
+        // v2 signature must match AossTGW: HMAC-SHA256 over length-prefixed
+        // fields, with the project's `code` as key.
+        $fields = [$this->name, (string)$ts, $phone, $quhao, $text];
+        $canonical = 'v2';
+        foreach ($fields as $field) {
+            $canonical .= '|' . strlen($field) . ':' . $field;
+        }
+        $sign = hash_hmac('sha256', $canonical, $this->token);
         $post = [
             'phone' => $phone,
             'quhao' => $quhao,
-            'text' => $ip,
-            'ip' => $text,
+            'text' => $text,
+            'ip' => $ip,
             'ts' => $ts,
             'name' => $this->name,
             'sign' => $sign,
