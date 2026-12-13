@@ -17,7 +17,7 @@ use Tobycroft\AossSdk\FileUrlRet;
  *   - checkMd5                 秒传前置：按 md5 查系统内是否已有文件（跨项目）
  *   - prepareUpload/prepareUploadByMd5 命中直接返回 path，未命中返回标准上传地址
  *   - getUploadedFileUrlByHash 按 md5 查询文件完整信息（当前 Bucket 分组）
- *   - getTempUrl                按 md5/hash 签发客户端指定 ttl 的临时地址（v2.8.0+）
+ *   - getTempUrl                按 md5 签发客户端指定 ttl 的临时地址（v2.8.0+，可指定 bucket）
  *   - delete / restore          软删（移入 upload/recycle/YYYYMMDD/）与恢复
  *
  * 地址口径：url / file_url 均为 /attachment 或 /file 虚拟地址，不暴露真实落盘路径；
@@ -164,14 +164,17 @@ class File extends Aoss
     }
 
     /**
-     * 按 md5/hash 签发临时地址 POST /v3/file/token/temp_url（AOSSTP8 v2.8.0+）
+     * 按 md5 签发临时地址 POST /v3/file/token/temp_url（AOSSTP8 v2.8.0+）
      *
-     * @param string $hash 文件 md5/hash（也可为 ao_attachment.id）
+     * @param string $hash 文件 md5（32 位十六进制，不接受 ao_attachment.id）
      * @param int $ttl 有效期秒数，1~服务端 max_ttl（默认 604800）；<=0 时不带该字段，用服务端默认值
+     * @param string $bucket 可选，文件所属 Bucket 名称；留空用后台设定的默认 Bucket，
+     *                       文件不在默认 Bucket 时服务端返回 404，须显式传入
      */
-    public function getTempUrl(string $hash, int $ttl = 0): TempUrlRet
+    public function getTempUrl(string $hash, int $ttl = 0, string $bucket = ''): TempUrlRet
     {
-        $post = ['hash' => $hash];
+        $post = $this->bucketPost($bucket);
+        $post['hash'] = $hash;
         if ($ttl > 0) {
             $post['ttl'] = $ttl;
         }
