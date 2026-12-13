@@ -17,6 +17,7 @@ use Tobycroft\AossSdk\FileUrlRet;
  *   - checkMd5                 秒传前置：按 md5 查系统内是否已有文件（跨项目）
  *   - prepareUpload/prepareUploadByMd5 命中直接返回 path，未命中返回标准上传地址
  *   - getUploadedFileUrlByHash 按 md5 查询文件完整信息（当前 Bucket 分组）
+ *   - getUploadedFileUrlByHashBatch 批量按 md5 查询多个 Bucket 的多个文件（v1.34.0+）
  *   - getTempUrl                按 md5 签发客户端指定 ttl 的临时地址（v2.8.0+，可指定 bucket）
  *   - delete / restore          软删（移入 upload/recycle/YYYYMMDD/）与恢复
  *
@@ -179,6 +180,61 @@ class File extends Aoss
             $post['ttl'] = $ttl;
         }
         return new TempUrlRet($this->call('/v3/file/token/temp_url', $post));
+    }
+
+    /**
+     * 批量按 md5 查询文件信息 POST /v3/file/token/md5_batch（v1.34.0+）
+     *
+     * 一次请求可查多个 Bucket、多个 md5，返回顺序与 $items 一致；未命中的项
+     * exists=false 而不是整单失败，适合一次性确认大量文件是否存在。
+     *
+     * $items 元素支持两种写法：
+     *   'md5...'                                             使用默认 ttl / 默认 Bucket
+     *   ['md5' => '...', 'bucket' => 'stb_avatar', 'ttl' => 600]
+     *
+     * @param array<int, string|array{md5?: string, hash?: string, bucket?: string, ttl?: int}> $items
+     * @param int $ttl 默认有效期秒数，>0 时对应项返回临时地址；0 返回 permanent 地址
+     * @param string $bucket 默认 Bucket 名称，留空用后台设定的默认 Bucket
+     */
+    public function getUploadedFileUrlByHashBatch(array $items, int $ttl = 0, string $bucket = ''): FileHashBatchRet
+    {
+        if ($items === []) {
+            return FileHashBatchRet::fromError('需要至少一个md5');
+        }
+        $payload = [];
+        foreach ($items as $item) {
+            if (is_string($item)) {
+                $md5 = strtolower(trim($item));
+                if ($md5 === '') {
+                    return FileHashBatchRet::fromError('需要md5字段');
+                }
+                $payload[] = ['md5' => $md5];
+                continue;
+            }
+            if (!is_array($item)) {
+                return FileHashBatchRet::fromError('items 元素需为 md5 字符串或数组');
+            }
+            $md5 = strtolower(trim((string)($item['md5'] ?? ($item['hash'] ?? ''))));
+            if ($md5 === '') {
+                return FileHashBatchRet::fromError('需要md5字段');
+            }
+            $entry = ['md5' => $md5];
+            $itemBucket = (string)($item['bucket'] ?? '');
+            if ($itemBucket !== '') {
+                $entry['bucket'] = $itemBucket;
+            }
+            $itemTtl = (int)($item['ttl'] ?? 0);
+            if ($itemTtl > 0) {
+                $entry['ttl'] = $itemTtl;
+            }
+            $payload[] = $entry;
+        }
+        $post = $this->bucketPost($bucket);
+        if ($ttl > 0) {
+            $post['ttl'] = $ttl;
+        }
+        $post['items'] = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return new FileHashBatchRet($this->call('/v3/file/token/md5_batch', $post));
     }
 
     /** 软删：把文件移入服务端 upload/recycle/YYYYMMDD/ POST /v3/file/token/delete */
