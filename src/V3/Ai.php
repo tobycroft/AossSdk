@@ -81,10 +81,19 @@ class Ai extends \Tobycroft\AossSdk\Aoss
      */
     public function imageGenerations(string $prompt, array $options = []): AiRet
     {
-        $post = ['prompt' => $prompt];
-        self::copyOptions($post, $options, ['size', 'ratio', 'model']);
-        self::copyJsonOptions($post, $options, ['image', 'extra_body']);
-        return new AiRet($this->call('/v3/ai/images/generations', $post));
+        return new AiRet($this->call('/v3/ai/images/generations', self::imagePost($prompt, $options)));
+    }
+
+    /**
+     * 同步生成图片 POST /v3/ai/images/generate
+     *
+     * 阻塞到 Agnes 返回并入库，直接返回 /file/ 临时地址。
+     * options 同 imageGenerations()：size(1K-4K)/ratio/model/image(数组)/
+     * extra_body(数组)/return_base64(bool)/response_format(url|b64_json)。
+     */
+    public function imageGenerate(string $prompt, array $options = []): ImageTaskRet
+    {
+        return new ImageTaskRet($this->call('/v3/ai/images/generate', self::imagePost($prompt, $options)));
     }
 
     /**
@@ -95,6 +104,18 @@ class Ai extends \Tobycroft\AossSdk\Aoss
     public function imageTask(string $taskId): ImageTaskRet
     {
         return new ImageTaskRet($this->call('/v3/ai/images/task', ['task_id' => $taskId]));
+    }
+
+    /** 生图参数转 V3 表单：结构化字段编码为 JSON 字符串 */
+    private static function imagePost(string $prompt, array $options): array
+    {
+        $post = ['prompt' => $prompt];
+        self::copyOptions($post, $options, ['size', 'ratio', 'model', 'response_format']);
+        self::copyJsonOptions($post, $options, ['image', 'extra_body']);
+        if (array_key_exists('return_base64', $options)) {
+            $post['return_base64'] = $options['return_base64'] ? 'true' : 'false';
+        }
+        return $post;
     }
 
     /** 发起表单请求，返回原始响应字符串；网络错误抛异常 */
