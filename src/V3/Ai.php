@@ -75,8 +75,9 @@ class Ai extends \Tobycroft\AossSdk\Aoss
     /**
      * 提交图片生成任务 POST /v3/ai/images/generations
      *
-     * options 支持 size(1K-4K)/ratio/model/image(图生图输入数组)/
-     * extra_body(高级参数数组)。提交立即返回 pending 任务，
+     * options 支持 size(1K-4K)/ratio/model/model_type(text|image，默认 image)/
+     * image(图生图输入数组)/extra_body(高级参数数组)。model_type 决定用 Agnes 的
+     * text_model 还是 image_model。提交立即返回 pending 任务，
      * 结果由 imageTask() 轮询，完成后返回 /file/ 临时地址。
      */
     public function imageGenerations(string $prompt, array $options = []): AiRet
@@ -88,7 +89,7 @@ class Ai extends \Tobycroft\AossSdk\Aoss
      * 同步生成图片 POST /v3/ai/images/generate
      *
      * 阻塞到 Agnes 返回并入库，直接返回 /file/ 临时地址。
-     * options 同 imageGenerations()：size(1K-4K)/ratio/model/image(数组)/
+     * options 同 imageGenerations()：size(1K-4K)/ratio/model/model_type/ image(数组)/
      * extra_body(数组)/return_base64(bool)/response_format(url|b64_json)。
      */
     public function imageGenerate(string $prompt, array $options = []): ImageTaskRet
@@ -110,7 +111,7 @@ class Ai extends \Tobycroft\AossSdk\Aoss
     private static function imagePost(string $prompt, array $options): array
     {
         $post = ['prompt' => $prompt];
-        self::copyOptions($post, $options, ['size', 'ratio', 'model', 'response_format']);
+        self::copyOptions($post, $options, ['size', 'ratio', 'model', 'model_type', 'response_format']);
         self::copyJsonOptions($post, $options, ['image', 'extra_body']);
         if (array_key_exists('return_base64', $options)) {
             $post['return_base64'] = $options['return_base64'] ? 'true' : 'false';
