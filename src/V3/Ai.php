@@ -72,6 +72,31 @@ class Ai extends \Tobycroft\AossSdk\Aoss
         return new AiRet($this->call('/v3/ai/messages/index', $post));
     }
 
+    /**
+     * 提交图片生成任务 POST /v3/ai/images/generations
+     *
+     * options 支持 size(1K-4K)/ratio/model/image(图生图输入数组)/
+     * extra_body(高级参数数组)。提交立即返回 pending 任务，
+     * 结果由 imageTask() 轮询，完成后返回 /file/ 临时地址。
+     */
+    public function imageGenerations(string $prompt, array $options = []): AiRet
+    {
+        $post = ['prompt' => $prompt];
+        self::copyOptions($post, $options, ['size', 'ratio', 'model']);
+        self::copyJsonOptions($post, $options, ['image', 'extra_body']);
+        return new AiRet($this->call('/v3/ai/images/generations', $post));
+    }
+
+    /**
+     * 查询生图任务 POST /v3/ai/images/task
+     *
+     * 用 ImageTaskRet::isDone() 判断是否完成，getImageUrl() 取 /file/ 临时地址。
+     */
+    public function imageTask(string $taskId): ImageTaskRet
+    {
+        return new ImageTaskRet($this->call('/v3/ai/images/task', ['task_id' => $taskId]));
+    }
+
     /** 发起表单请求，返回原始响应字符串；网络错误抛异常 */
     protected function call(string $path, array $post): string
     {
