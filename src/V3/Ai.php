@@ -11,6 +11,8 @@ namespace Tobycroft\AossSdk\V3;
  *
  * 结构化字段（messages/tools/input/thinking 等）按服务端约定以
  * JSON 字符串提交；响应统一为 {code,data,echo}，code=0 时 data 为上游原样响应。
+ *
+ * 模型由接口决定，调用方不传 model：文本接口走 Agnes text_model，生图接口走 image_model。
  */
 class Ai extends \Tobycroft\AossSdk\Aoss
 {
@@ -31,14 +33,15 @@ class Ai extends \Tobycroft\AossSdk\Aoss
     /**
      * 对话补全 POST /v3/ai/chat/completions
      *
-     * options 支持 model/temperature/max_tokens/top_p/stream/tools/tool_choice/
-     * chat_template_kwargs。开启推理（OpenAI 格式）：
+     * options 支持 temperature/max_tokens/top_p/stream/tools/tool_choice/
+     * chat_template_kwargs。模型固定走服务端 text_model，无需传 model。
+     * 开启推理（OpenAI 格式）：
      *   ['chat_template_kwargs' => ['enable_thinking' => true]]
      */
     public function chatCompletions(array $messages, array $options = []): AiRet
     {
         $post = ['messages' => self::jsonString($messages)];
-        self::copyOptions($post, $options, ['model', 'temperature', 'max_tokens', 'top_p', 'stream', 'tool_choice']);
+        self::copyOptions($post, $options, ['temperature', 'max_tokens', 'top_p', 'stream', 'tool_choice']);
         self::copyJsonOptions($post, $options, ['tools', 'chat_template_kwargs']);
         return new AiRet($this->call('/v3/ai/chat/completions', $post));
     }
@@ -46,13 +49,13 @@ class Ai extends \Tobycroft\AossSdk\Aoss
     /**
      * Responses API POST /v3/ai/responses/index
      *
-     * $input 可为字符串或结构化消息；options 支持 model/instructions/temperature/
-     * max_output_tokens/top_p/stream/chat_template_kwargs（推理开关同上）。
+     * $input 可为字符串或结构化消息；options 支持 instructions/temperature/
+     * max_output_tokens/top_p/stream/chat_template_kwargs（推理开关同上）。模型固定走 text_model。
      */
     public function responses(mixed $input, array $options = []): AiRet
     {
         $post = ['input' => self::jsonString($input)];
-        self::copyOptions($post, $options, ['model', 'instructions', 'temperature', 'max_output_tokens', 'top_p', 'stream']);
+        self::copyOptions($post, $options, ['instructions', 'temperature', 'max_output_tokens', 'top_p', 'stream']);
         self::copyJsonOptions($post, $options, ['chat_template_kwargs']);
         return new AiRet($this->call('/v3/ai/responses/index', $post));
     }
@@ -60,14 +63,15 @@ class Ai extends \Tobycroft\AossSdk\Aoss
     /**
      * Messages API（Anthropic-compatible）POST /v3/ai/messages/index
      *
-     * options 支持 model/system/temperature/max_tokens/top_p/stream/thinking/
-     * chat_template_kwargs。开启推理（Anthropic 格式，注意与 OpenAI 格式不同）：
+     * options 支持 system/temperature/max_tokens/top_p/stream/thinking/
+     * chat_template_kwargs。模型固定走服务端 text_model，无需传 model。
+     * 开启推理（Anthropic 格式，注意与 OpenAI 格式不同）：
      *   ['thinking' => ['type' => 'enabled', 'budget_tokens' => 2048]]
      */
     public function messages(array $messages, array $options = []): AiRet
     {
         $post = ['messages' => self::jsonString($messages)];
-        self::copyOptions($post, $options, ['model', 'system', 'temperature', 'max_tokens', 'top_p', 'stream']);
+        self::copyOptions($post, $options, ['system', 'temperature', 'max_tokens', 'top_p', 'stream']);
         self::copyJsonOptions($post, $options, ['thinking', 'chat_template_kwargs']);
         return new AiRet($this->call('/v3/ai/messages/index', $post));
     }
@@ -75,9 +79,8 @@ class Ai extends \Tobycroft\AossSdk\Aoss
     /**
      * 提交图片生成任务 POST /v3/ai/images/generations
      *
-     * options 支持 size(1K-4K)/ratio/model/model_type(text|image，默认 image)/
-     * image(图生图输入数组)/extra_body(高级参数数组)。model_type 决定用 Agnes 的
-     * text_model 还是 image_model。提交立即返回 pending 任务，
+     * options 支持 size(1K-4K)/ratio/image(图生图输入数组)/extra_body(高级参数数组)。
+     * 模型固定走服务端 image_model，无需传 model/model_type。提交立即返回 pending 任务，
      * 结果由 imageTask() 轮询，完成后返回 /file/ 临时地址。
      */
     public function imageGenerations(string $prompt, array $options = []): AiRet
@@ -89,7 +92,7 @@ class Ai extends \Tobycroft\AossSdk\Aoss
      * 同步生成图片 POST /v3/ai/images/generate
      *
      * 阻塞到 Agnes 返回并入库，直接返回 /file/ 临时地址。
-     * options 同 imageGenerations()：size(1K-4K)/ratio/model/model_type/ image(数组)/
+     * options 同 imageGenerations()：size(1K-4K)/ratio/image(数组)/
      * extra_body(数组)/return_base64(bool)/response_format(url|b64_json)。
      */
     public function imageGenerate(string $prompt, array $options = []): ImageTaskRet
@@ -111,7 +114,7 @@ class Ai extends \Tobycroft\AossSdk\Aoss
     private static function imagePost(string $prompt, array $options): array
     {
         $post = ['prompt' => $prompt];
-        self::copyOptions($post, $options, ['size', 'ratio', 'model', 'model_type', 'response_format']);
+        self::copyOptions($post, $options, ['size', 'ratio', 'response_format']);
         self::copyJsonOptions($post, $options, ['image', 'extra_body']);
         if (array_key_exists('return_base64', $options)) {
             $post['return_base64'] = $options['return_base64'] ? 'true' : 'false';
