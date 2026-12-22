@@ -249,6 +249,18 @@ class File extends Aoss
         return new FileActionRet($this->call('/v3/file/token/restore', ['hash' => $hash]));
     }
 
+    /** 用当前凭证在本地计算基于 md5 的取件码（不发请求） */
+    public function localPickupCode(string $fileMd5, int $end): string
+    {
+        return Pickup::code($fileMd5, $end, $this->secret);
+    }
+
+    /** 用当前凭证与 baseUrl 在本地拼出临时取件地址（不发请求） */
+    public function localFileUrl(string $fileMd5, int $end, string $ext = ''): string
+    {
+        return Pickup::fileUrl($this->baseUrl, $fileMd5, $end, $this->secret, $ext);
+    }
+
     /** 发起表单请求，返回原始响应字符串；网络错误抛异常 */
     protected function call(string $path, array $post): string
     {
